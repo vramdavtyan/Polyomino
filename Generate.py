@@ -216,17 +216,12 @@ def neighbors(cell):
 def Redelmeier(n):
     results = {i: [] for i in range(1, n + 1)}
     states = []
-    # We use a list for the counter so it's mutable across recursive calls
     node_counter = [0]
 
     def recurse(poly, untried, forbidden, parent_id):
-        # 1. Assign ID and create state entry
         current_id = node_counter[0]
         node_counter[0] += 1
-
         size = len(poly)
-
-        # Convert set to sorted tuple for the state record
         shape_key = tuple(sorted(list(poly)))
 
         states.append(
@@ -235,33 +230,32 @@ def Redelmeier(n):
                 "shape": shape_key,
                 "depth": size,
                 "parent_id": parent_id,
-                "pruned": False,  # Redelmeier logic prevents duplicates from being visited
+                "pruned": False,
             }
         )
-
-        # 2. Store the current shape in results
         results[size].append(Shape(list(poly)))
 
-        # Base case
         if size == n:
             return
 
-        # 3. Expansion logic
+        # Redelmeier's "Stack Discipline":
+        # We process the 'untried' set (Reachable points)
         current_untried = list(untried)
         current_forbidden = set(forbidden)
 
         while current_untried:
             u = current_untried.pop(0)
-
-            # Build next_untried for the child
             next_untried = list(current_untried)
 
             for nb in neighbors(u):
-                # Origin Rule Ensure (0,0) is the lexicographical minimum
+                # 1. BORDER State check:
+                # No cells below x-axis, no cells left of origin on x-axis.
                 if nb[1] < 0 or (nb[1] == 0 and nb[0] < 0):
                     continue
 
-                # Uniqueness Check
+                # 2. FREE State check:
+                # To be 'Reachable' and added to 'Untried', a cell must not be
+                # Occupied (in poly), already Reachable (in untried), or Forbidden.
                 if (
                     nb not in poly
                     and nb not in current_untried
@@ -269,17 +263,16 @@ def Redelmeier(n):
                 ):
                     next_untried.append(nb)
 
-            # Recurse: The parent of the next node is current_id
+            # Recurse: The child inherits the Reachable (untried) set
             recurse(poly | {u}, next_untried, set(current_forbidden), current_id)
 
-            # Once u is fully explored, it is forbidden for siblings
+            # 3. FORBIDDEN State:
+            # Once a point is exhausted, it is moved to forbidden for all siblings.
             current_forbidden.add(u)
 
-    # Start recursion from the monomino
-    # Initial neighbors of (0,0) that satisfy the origin rule
-    initial_untried = [(1, 0), (0, 1)]
-
-    recurse({(0, 0)}, initial_untried, set(), None)
+    # Initial untried set contains only the Origin (0,0)
+    # This ensures the bottom-left-most cell is always at (0,0)
+    recurse({(0, 0)}, [(1, 0), (0, 1)], set(), None)
 
     return results, states
 
@@ -369,7 +362,7 @@ def classify_polyominoes(free_results):
     for size, polys in free_results.items():
         for p in polys:
             order = p.symmetry_order()
-            hole = p.has_holes()
+            hole = p.has_holes()  # <--- Logic is here
             chiral = p.is_chiral()
 
             if hole:
@@ -383,7 +376,16 @@ def classify_polyominoes(free_results):
             else:
                 color, label = colors["gray1"], "Standard"
 
-            database.append({"shape": p, "size": size, "type": label, "color": color})
+            # ADD 'has_hole': hole to the dictionary below!
+            database.append(
+                {
+                    "shape": p,
+                    "size": size,
+                    "type": label,
+                    "color": color,
+                    "has_hole": hole,  # <--- FIX: Add this line
+                }
+            )
     return database
 
 
@@ -545,8 +547,10 @@ def generate_polyomino_report(max_n):
         free_results, _ = fixedToFree(current_fixed)
 
         # 3. Analyze Free Polyominoes (Holes)
+
         db = classify_polyominoes(free_results)
         count_free = len(db)
+        # Make sure this matches the key 'has_hole' we just added!
         count_holes = sum(1 for item in db if item.get("has_hole", False))
         count_no_holes = count_free - count_holes
 

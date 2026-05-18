@@ -142,7 +142,8 @@ class Shape:
         return Shape(min(versions))
 
     def canonical_one_sided(self):
-        versions = [s.cells for s in self.allRotations()]
+        # FIX: Normalize each rotation so the coordinates match at (0,0)
+        versions = [tuple(s.normalize().cells) for s in self.allRotations()]
         return Shape(min(versions))
 
     def is_chiral(self):
